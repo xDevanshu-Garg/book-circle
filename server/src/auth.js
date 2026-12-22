@@ -53,6 +53,11 @@ r.post('/register', wrap(async (req, res) => {
     if (byName?.phone && byName.phone !== phone) return res.status(409).json({ error: 'That name belongs to a different phone number. Add your surname.' });
     m = byName || new Member({ name, key });
   }
+  // Imported from an unsaved contact, so WhatsApp showed a number instead of a name: use the real name now.
+  if (/^\+?[\d\s-]{8,}$/.test(m.name) && !(await Member.exists({ key, _id: { $ne: m._id } }))) {
+    m.name = name;
+    m.key = key;
+  }
   m.phone = phone;
   m.passwordHash = await bcrypt.hash(password, ROUNDS);
   await m.save();

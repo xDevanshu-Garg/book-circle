@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api, fmtDate } from '../api.js';
 
-export default function FindBook() {
+export default function FindBook({ user }) {
+  const isAdmin = user?.role === 'admin';
   const [q, setQ] = useState('');
   const [data, setData] = useState({ books: [], seekers: [] });
   const [lendTo, setLendTo] = useState({});
@@ -30,9 +31,9 @@ export default function FindBook() {
               <td>{b.title}</td>
               <td>{b.owner}</td>
               <td>{b.location}</td>
-              <td>{b.available ? <span className="ok">Yes</span> : <>With {b.borrower}, due back {fmtDate(b.dueAt)}</>}</td>
+              <td>{b.available ? <span className="ok">Yes</span> : <>{b.borrower ? `With ${b.borrower}` : 'Out'}, due back {fmtDate(b.dueAt)}</>}</td>
               <td>
-                {b.available && (
+                {isAdmin && b.available && (
                   <>
                     <input placeholder="Lend to…" value={lendTo[b._id] || ''} onChange={(e) => setLendTo({ ...lendTo, [b._id]: e.target.value })} />
                     <button disabled={!lendTo[b._id]} onClick={() => lend(b)}>Record loan</button>

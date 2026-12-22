@@ -7,6 +7,12 @@ const DAY = 864e5;
 
 const looksLikePhone = (s) => /^\+?[\d\s-]{8,}$/.test(s);
 
+// "98450 12345", "+91 98450-12345" and "919845012345" all become "919845012345".
+export function normalizePhone(p = '') {
+  const d = String(p).replace(/\D/g, '').replace(/^0+/, '');
+  return d.length === 10 ? '91' + d : d;
+}
+
 export async function findOrCreateMember(name) {
   name = name.trim();
   const key = name.toLowerCase().replace(/\s+/g, ' ');
@@ -15,7 +21,7 @@ export async function findOrCreateMember(name) {
     // "Priya" in a #lent post should match the existing "Priya Nair"
     const first = await Member.find({ key: new RegExp('^' + escapeRe(key) + '(\\s|$)') }).limit(2);
     if (first.length === 1) return first[0];
-    m = await Member.create({ name, key, phone: looksLikePhone(name) ? name.replace(/[^\d+]/g, '') : undefined });
+    m = await Member.create({ name, key, phone: looksLikePhone(name) ? normalizePhone(name) : undefined });
   }
   return m;
 }
@@ -73,7 +79,12 @@ async function applyPost(msg, c) {
     if (!c.borrower) return { skipped: 'no borrower name' };
     const borrower = await findOrCreateMember(c.borrower);
     const book = await findOrCreateBook(sender, c.title, c.location);
-    if (book.currentLoan) return { skipped: 'book already on loan', book: book._id };
+    if (book.currentLoan) {
+      // Already recorded by the member in the app: not an error, just skip it.
+      const open = await Loan.findById(book.currentLoan);
+      if (open && String(open.borrower) === String(borrower._id)) return { book: book._id, loan: open._id };
+      return { skipped: 'book already on loan', book: book._id };
+    }
     const loan = await createLoan({
       book, lender: sender, borrower, outAt: msg.sentAt,
       dueAt: parseDue(c.dueText, msg.sentAt), source: 'chat',

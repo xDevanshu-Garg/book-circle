@@ -2,11 +2,14 @@ import mongoose from 'mongoose';
 const { Schema, model } = mongoose;
 const ref = (name) => ({ type: Schema.Types.ObjectId, ref: name });
 
-// A person in the group. Identified by their WhatsApp display name (or number if unsaved).
+// A person in the group. Created by the chat import (WhatsApp display name, no password)
+// or by signing up. Signing up "claims" the imported record, so their history carries over.
 const memberSchema = new Schema({
   name: { type: String, required: true },
   key: { type: String, required: true, unique: true }, // lowercased name, used for matching
-  phone: String,
+  phone: { type: String, unique: true, sparse: true }, // digits only, with country code
+  passwordHash: { type: String, select: false }, // bcrypt; absent => imported, not yet claimed
+  role: { type: String, enum: ['member', 'admin'], default: 'member' },
 });
 
 // One physical copy owned by one member. Two members owning "Sea of Poppies" = two Books.

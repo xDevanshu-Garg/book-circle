@@ -1,9 +1,11 @@
 import { Router } from 'express';
 import { Member, Book, Loan, Post } from './models.js';
 import { normalizeTitle } from './parser.js';
+import { requireAuth, requireAdmin } from './auth.js';
 import { importChat, createLoan, returnLoan, findOrCreateMember, reminderText, waLink } from './service.js';
 
 const r = Router();
+r.use(requireAuth); // every route below needs a valid JWT; admin routes also need role=admin
 const DAY = 864e5;
 const wrap = (fn) => (req, res, next) => fn(req, res).catch(next);
 
@@ -27,7 +29,7 @@ const loanView = (l, now = new Date()) => {
 };
 
 // ---- Import ----
-r.post('/import', wrap(async (req, res) => {
+r.post('/import', requireAdmin, wrap(async (req, res) => {
   const text = req.body?.text;
   if (!text || typeof text !== 'string') return res.status(400).json({ error: 'Send { text: "<chat export>" }' });
   res.json(await importChat(text));
@@ -35,7 +37,7 @@ r.post('/import', wrap(async (req, res) => {
 
 // ---- Loans (admin view) ----
 // ?status=active (default) | overdue | returned | all
-r.get('/loans', wrap(async (req, res) => {
+r.get('/loans', requireAdmin, wrap(async (req, res) => {
   const now = new Date();
   const status = req.query.status || 'active';
   const q = {};
@@ -46,7 +48,7 @@ r.get('/loans', wrap(async (req, res) => {
   res.json(loans.map((l) => loanView(l, now)));
 }));
 
-r.get('/stats', wrap(async (req, res) => {
+r.get('/stats', requireAdmin, wrap(async (req, res) => {
   const now = new Date();
   const [active, overdue, longOverdue, books, members] = await Promise.all([
     Loan.countDocuments({ returnedAt: null }),
@@ -58,7 +60,7 @@ r.get('/stats', wrap(async (req, res) => {
   res.json({ active, overdue, longOverdue, books, members });
 }));
 
-r.post('/loans', wrap(async (req, res) => {
+r.post('/loans', requireAdmin, wrap(async (req, res) => {
   const { bookId, title, lender, borrower, outAt, dueAt } = req.body || {};
   if (!borrower) return res.status(400).json({ error: 'borrower is required' });
   let book;
@@ -77,14 +79,14 @@ r.post('/loans', wrap(async (req, res) => {
   res.status(201).json(loan);
 }));
 
-r.post('/loans/:id/return', wrap(async (req, res) => {
+r.post('/loans/:id/return', requireAdmin, wrap(async (req, res) => {
   const loan = await Loan.findById(req.params.id);
   if (!loan) return res.status(404).json({ error: 'Loan not found' });
   if (loan.returnedAt) return res.status(409).json({ error: 'Already returned' });
   res.json(await returnLoan(loan));
 }));
 
-r.post('/loans/:id/extend', wrap(async (req, res) => {
+r.post('/loans/:id/extend', requireAdmin, wrap(async (req, res) => {
   const days = Number(req.body?.days || 14);
   const loan = await Loan.findById(req.params.id);
   if (!loan || loan.returnedAt) return res.status(404).json({ error: 'No open loan' });
@@ -94,7 +96,7 @@ r.post('/loans/:id/extend', wrap(async (req, res) => {
 }));
 
 // Admin clicks the WhatsApp link; we just record that a reminder went out.
-r.post('/loans/:id/remind', wrap(async (req, res) => {
+r.post('/loans/:id/remind', requireAdmin, wrap(async (req, res) => {
   const loan = await Loan.findById(req.params.id);
   if (!loan) return res.status(404).json({ error: 'Loan not found' });
   loan.reminders.push({ at: new Date(), kind: req.body?.kind || 'whatsapp' });
@@ -103,7 +105,7 @@ r.post('/loans/:id/remind', wrap(async (req, res) => {
 }));
 
 // A ready-to-paste message for the group: what is out and what is overdue.
-r.get('/digest', wrap(async (req, res) => {
+r.get('/digest', requireAdmin, wrap(async (req, res) => {
   const now = new Date();
   const loans = await Loan.find({ returnedAt: null }).sort({ dueAt: 1 }).populate('book lender borrower');
   const overdue = loans.filter((l) => l.dueAt < now);
@@ -140,14 +142,14 @@ r.get('/books', wrap(async (req, res) => {
       owner: b.owner.name,
       location: b.location,
       available: !b.currentLoan,
-      borrower: b.currentLoan?.borrower?.name,
+      borrower: req.user.role === 'admin' || String(b.owner._id) === req.user.id ? b.currentLoan?.borrower?.name : undefined,
       dueAt: b.currentLoan?.dueAt,
     })),
     seekers: seeks.filter((p) => normalizeTitle(p.title).includes(norm)).map((p) => ({ name: p.sender, location: p.location, sentAt: p.sentAt, title: p.title })),
   });
 }));
 
-r.patch('/books/:id', wrap(async (req, res) => {
+r.patch('/books/:id', requireAdmin, wrap(async (req, res) => {
   const book = await Book.findById(req.params.id);
   if (!book) return res.status(404).json({ error: 'Not found' });
   if ('withdrawn' in req.body) book.withdrawn = Boolean(req.body.withdrawn);
@@ -157,7 +159,7 @@ r.patch('/books/:id', wrap(async (req, res) => {
 }));
 
 // ---- Members ----
-r.get('/members/:name/history', wrap(async (req, res) => {
+r.get('/members/:name/history', requireAdmin, wrap(async (req, res) => {
   const m = await Member.findOne({ key: req.params.name.toLowerCase() });
   if (!m) return res.status(404).json({ error: 'No such member' });
   const loans = await Loan.find({ $or: [{ lender: m._id }, { borrower: m._id }] }).sort({ outAt: -1 }).populate('book lender borrower');

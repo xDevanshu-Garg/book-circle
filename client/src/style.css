@@ -1,0 +1,16 @@
+body { font-family: system-ui, sans-serif; margin: 0; color: #222; }
+header { display: flex; gap: 8px; align-items: center; padding: 12px 20px; border-bottom: 1px solid #ddd; }
+header h1 { font-size: 18px; margin: 0 16px 0 0; }
+header button.active { font-weight: bold; text-decoration: underline; }
+main { padding: 20px; max-width: 1100px; }
+table { border-collapse: collapse; width: 100%; margin: 12px 0; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #eee; vertical-align: top; }
+.overdue { color: #b00020; font-weight: 600; }
+.ok { color: #1b7f3b; }
+.stats { display: flex; gap: 24px; margin-bottom: 12px; }
+.stats div b { display: block; font-size: 22px; }
+.err { color: #b00020; }
+pre { background: #f6f6f6; padding: 12px; white-space: pre-wrap; }
+input, select, textarea { padding: 4px 6px; margin-right: 6px; }
+button { cursor: pointer; margin-right: 4px; }
+.muted { color: #777; font-size: 13px; }
